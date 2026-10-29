@@ -1,0 +1,10 @@
+# Plantilla de variables del servicio.
+# En el servidor: copiar a /etc/cuestionario-rn/entorno (permisos 600) y completar.
+# NUNCA subir el archivo real a GitHub ni enviarlo por chat.
+
+# Registro de prestadores desde la pantalla de ingreso. Dejar en 0 en producción.
+PERMITIR_REGISTRO=0
+
+# Sincronización con la hoja de Google (Apps Script). Completar cuando se decida la opción.
+APPS_SCRIPT_URL=
+APPS_SCRIPT_TOKEN=

@@ -1,0 +1,25 @@
+[Unit]
+Description=Cuestionario unificado RN - Dusakawi EPSI
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cuestionario
+WorkingDirectory=/opt/cuestionario-rn-guajira
+EnvironmentFile=/etc/cuestionario-rn/entorno
+Environment=BASE_DATOS=/var/lib/cuestionario-rn/cuestionario.db
+Environment=HOST=127.0.0.1
+Environment=PUERTO=3000
+Environment=COOKIE_SEGURA=1
+ExecStart=/usr/bin/node src/servidor.js
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/cuestionario-rn
+
+[Install]
+WantedBy=multi-user.target
