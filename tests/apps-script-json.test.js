@@ -77,7 +77,11 @@ function crearEntorno() {
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: {
       getUuid: () => crypto.randomUUID(),
-      computeHmacSha256Signature: (valor, clave) => conSigno(crypto.createHmac('sha256', bytesDe(clave)).update(bytesDe(valor)).digest()),
+      // Como en Apps Script real, el valor a firmar debe ser texto (no un arreglo de bytes).
+      computeHmacSha256Signature: (valor, clave) => {
+        if (typeof valor !== 'string') throw new Error('Los parámetros no coinciden con la firma de computeHmacSha256Signature');
+        return conSigno(crypto.createHmac('sha256', bytesDe(clave)).update(bytesDe(valor)).digest());
+      },
       base64Encode: (bytes) => bytesDe(bytes).toString('base64'),
       base64EncodeWebSafe: (datos) => bytesDe(datos).toString('base64url'),
       base64DecodeWebSafe: (texto) => conSigno(Buffer.from(texto, 'base64url')),

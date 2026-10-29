@@ -114,7 +114,8 @@ function derivarClave(clave, sal, iteraciones) {
   let bloque = Utilities.computeHmacSha256Signature(`${sal}|1`, clave);
   const resultado = bloque.slice();
   for (let i = 1; i < iteraciones; i++) {
-    bloque = Utilities.computeHmacSha256Signature(bloque, clave);
+    // El valor debe ser texto: el bloque anterior se codifica en base64 antes de volver a firmarlo.
+    bloque = Utilities.computeHmacSha256Signature(Utilities.base64Encode(bloque), clave);
     for (let j = 0; j < resultado.length; j++) resultado[j] ^= bloque[j];
   }
   return Utilities.base64Encode(resultado);
@@ -398,4 +399,18 @@ function configurarInicial() {
     },
   ]);
   Logger.log(`Superadministrador creado. Usuario: superadmin · Clave: ${clave} (guárdela ahora; no se mostrará de nuevo).`);
+}
+
+// TEMPORAL: ejecutar una vez para generar una clave nueva del superadministrador. Después borrar esta función.
+function restablecerSuperadmin() {
+  const usuarios = leerUsuarios();
+  const cuenta = usuarios.find((u) => u.rol === 'superadministrador');
+  if (!cuenta) throw new Error('No existe superadministrador.');
+  const clave = Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+  const sal = Utilities.getUuid().replace(/-/g, '');
+  cuenta.sal = sal;
+  cuenta.iteraciones = ITERACIONES;
+  cuenta.hash = derivarClave(clave, sal, ITERACIONES);
+  guardarUsuarios(usuarios);
+  Logger.log(`Nueva clave del superadministrador: ${clave}`);
 }
