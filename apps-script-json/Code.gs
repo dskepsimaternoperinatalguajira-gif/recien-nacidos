@@ -49,6 +49,8 @@ function despachar(datos) {
       return { prestador: sesionDe(datos.token) };
     case 'listarRegistros':
       return listarRegistros(datos.token);
+    case 'resumenAdministracion':
+      return resumenAdministracion(datos.token);
     case 'obtenerRegistro':
       return obtenerRegistro(datos.token, datos.id);
     case 'crearRegistro':
@@ -267,6 +269,25 @@ function listarRegistros(token) {
   return { registros };
 }
 
+// Resumen para el personal del programa: cuentas IPS y cuántos registros tiene cada una por estado.
+function resumenAdministracion(token) {
+  const sesion = sesionDe(token);
+  if (!esFuncionario(sesion)) throw error(403, 'Solo el personal del programa ve el resumen.');
+  const porPrestador = new Map();
+  const archivos = carpetaRegistros().getFiles();
+  while (archivos.hasNext()) {
+    const registro = JSON.parse(archivos.next().getBlob().getDataAsString());
+    const conteo = porPrestador.get(registro.prestador) || { borrador: 0, enviado: 0, revisado: 0, devuelto: 0 };
+    conteo[registro.estado] = (conteo[registro.estado] || 0) + 1;
+    porPrestador.set(registro.prestador, conteo);
+  }
+  const cuentas = leerUsuarios().map((usuario) => {
+    const conteo = porPrestador.get(usuario.usuario) || { borrador: 0, enviado: 0, revisado: 0, devuelto: 0 };
+    return { ...publico(usuario), activo: usuario.activo, creado: usuario.creado, ...conteo };
+  });
+  return { cuentas };
+}
+
 function obtenerRegistro(token, id) {
   const sesion = sesionDe(token);
   const registro = leerRegistro(id);
@@ -476,21 +497,3 @@ function configurarInicial() {
   Logger.log(`Superadministrador creado. Usuario: superadmin · Clave: ${clave} (guárdela ahora; no se mostrará de nuevo).`);
 }
 
-// TEMPORAL: ejecutar una vez para generar una clave nueva del superadministrador. Después borrar esta función.
-function restablecerSuperadmin() {
-  const usuarios = leerUsuarios();
-  const cuenta = usuarios.find((u) => u.rol === 'superadministrador');
-  if (!cuenta) throw new Error('No existe superadministrador.');
-  // Si existe la propiedad CLAVE_SUPERADMIN (mínimo 12 caracteres), se usa esa clave.
-  // Si no, se genera una aleatoria y se muestra una sola vez en el registro de ejecución.
-  const propia = PropertiesService.getScriptProperties().getProperty('CLAVE_SUPERADMIN');
-  if (propia !== null && propia.length < 12) throw error(400, 'CLAVE_SUPERADMIN debe tener al menos 12 caracteres.');
-  const clave = propia || Utilities.getUuid().replace(/-/g, '').slice(0, 16);
-  const sal = Utilities.getUuid().replace(/-/g, '');
-  cuenta.sal = sal;
-  cuenta.iteraciones = ITERACIONES;
-  cuenta.hash = derivarClave(clave, sal, ITERACIONES);
-  guardarUsuarios(usuarios);
-  if (propia) Logger.log('Clave del superadministrador restablecida con CLAVE_SUPERADMIN.');
-  else Logger.log(`Nueva clave del superadministrador: ${clave}`);
-}

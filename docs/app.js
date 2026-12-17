@@ -169,21 +169,110 @@ async function crearRegistro(evento) {
   }
 }
 
-// Vista del funcionario: todos los registros, con respaldo y revisión.
+// Vista del funcionario: cuentas IPS, preguntas, registros y respaldo.
 async function mostrarListaAdmin() {
   mostrarVista('vista-admin');
   $('info-prestador').textContent = '· Funcionario';
   $('admin-error').textContent = '';
   $('admin-mensaje').textContent = '';
+  $('bloque-crear-cuenta').hidden = estado.prestador.rol !== 'superadministrador';
+  pintarPreguntas().catch((error) => {
+    $('admin-error').textContent = error.message;
+  });
   try {
-    const { registros } = await llamar('listarRegistros');
-    const enviados = registros.filter((r) => r.estado === 'enviado').length;
-    const prestadores = new Set(registros.map((r) => r.prestador)).size;
-    $('resumen-admin').textContent = `${registros.length} registros · ${enviados} por revisar · ${prestadores} prestadores`;
+    const [{ cuentas }, { registros }] = await Promise.all([llamar('resumenAdministracion'), llamar('listarRegistros')]);
+    pintarCuentas(cuentas);
+    pintarResumenAdmin(cuentas, registros);
     $('admin-vacia').hidden = registros.length > 0;
     pintarLista($('lista-admin'), registros, (registro) => abrirRegistro(registro.id), true);
   } catch (error) {
     if (error.message !== 'sesion-expirada') $('admin-error').textContent = error.message;
+  }
+}
+
+function registrosDe(cuenta) {
+  return cuenta.borrador + cuenta.enviado + cuenta.revisado + cuenta.devuelto;
+}
+
+function pintarResumenAdmin(cuentas, registros) {
+  const ips = cuentas.filter((c) => c.rol === 'prestador');
+  const sinRegistros = ips.filter((c) => registrosDe(c) === 0).length;
+  const porRevisar = registros.filter((r) => r.estado === 'enviado').length;
+  $('resumen-admin').textContent = `${ips.length} IPS con cuenta · ${sinRegistros} sin registros · ${porRevisar} registros por revisar`;
+}
+
+function situacionDe(cuenta) {
+  const partes = [];
+  if (!cuenta.activo) partes.push('cuenta desactivada');
+  if (cuenta.enviado) partes.push(`${cuenta.enviado} por revisar`);
+  if (cuenta.devuelto) partes.push(`${cuenta.devuelto} devueltos`);
+  if (cuenta.borrador) partes.push(`${cuenta.borrador} en borrador`);
+  if (cuenta.revisado) partes.push(`${cuenta.revisado} revisados`);
+  return partes.length > 0 ? partes.join(' · ') : 'sin registros';
+}
+
+function pintarCuentas(cuentas) {
+  const lista = $('lista-cuentas');
+  lista.replaceChildren();
+  const ips = cuentas.filter((c) => c.rol === 'prestador');
+  $('cuentas-vacia').hidden = ips.length > 0;
+  for (const cuenta of ips) {
+    const elemento = document.createElement('li');
+    const texto = document.createElement('span');
+    const nombre = document.createElement('strong');
+    nombre.textContent = cuenta.nombre_ips;
+    const detalle = document.createElement('span');
+    detalle.className = 'sutil';
+    detalle.textContent = ` · usuario ${cuenta.usuario} · REPS ${cuenta.codigo_reps} · ${situacionDe(cuenta)}`;
+    texto.append(nombre, detalle);
+    elemento.append(texto);
+    lista.append(elemento);
+  }
+}
+
+async function pintarPreguntas() {
+  const esquema = await cargarEsquema();
+  const contenedor = $('lista-preguntas');
+  contenedor.replaceChildren();
+  for (const seccion of esquema.secciones) {
+    const campos = esquema.campos.filter((c) => c.seccion === seccion.id);
+    const bloque = document.createElement('details');
+    const titulo = document.createElement('summary');
+    titulo.textContent = `${seccion.titulo} (${campos.length})`;
+    const lista = document.createElement('ul');
+    lista.className = 'lista';
+    for (const campo of campos) {
+      const item = document.createElement('li');
+      const codigo = document.createElement('span');
+      codigo.className = 'sutil';
+      codigo.textContent = `${campo.id} · `;
+      const etiqueta = document.createElement('span');
+      etiqueta.textContent = campo.etiqueta;
+      item.append(codigo, etiqueta);
+      lista.append(item);
+    }
+    bloque.append(titulo, lista);
+    contenedor.append(bloque);
+  }
+}
+
+async function crearCuenta(evento) {
+  evento.preventDefault();
+  $('cuenta-error').textContent = '';
+  $('cuenta-mensaje').textContent = '';
+  try {
+    const { usuario } = await llamar('crearUsuario', {
+      usuario: $('cuenta-usuario').value.trim(),
+      nombre_ips: $('cuenta-ips').value.trim(),
+      codigo_reps: $('cuenta-reps').value.trim(),
+      rol: 'prestador',
+      clave: $('cuenta-clave').value,
+    });
+    $('formulario-cuenta').reset();
+    await mostrarListaAdmin();
+    $('cuenta-mensaje').textContent = `Cuenta creada para ${usuario.nombre_ips} (usuario ${usuario.usuario}).`;
+  } catch (error) {
+    if (error.message !== 'sesion-expirada') $('cuenta-error').textContent = error.message;
   }
 }
 
@@ -477,6 +566,7 @@ async function iniciar() {
   }
   $('formulario-login').addEventListener('submit', iniciarSesion);
   $('formulario-nuevo').addEventListener('submit', crearRegistro);
+  $('formulario-cuenta').addEventListener('submit', crearCuenta);
   $('boton-salir').addEventListener('click', cerrarSesion);
   $('boton-guardar').addEventListener('click', guardarPendientes);
   $('boton-prueba').addEventListener('click', llenarDatosDePrueba);

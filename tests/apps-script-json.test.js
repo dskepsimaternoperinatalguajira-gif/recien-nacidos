@@ -277,3 +277,18 @@ test('auditoría: cada cambio registra usuario, campo, valor anterior y nuevo', 
     { usuario: 'ips.formulas', anterior: 'Colombia', nuevo: 'Venezuela' },
   );
 });
+
+test('resumen: el personal ve cuentas IPS con sus registros por estado, sin claves', () => {
+  const tokenSuper = ingresarComo('superadmin', claveSuperadmin, 'administrador');
+  const tokenNuevo = ingresarComo('ips.nuevo', 'clave-segura-2026', 'prestador');
+  const resumen = llamar(entorno.ctx, { accion: 'resumenAdministracion', token: tokenSuper });
+  assert.ok(Array.isArray(resumen.cuentas));
+  const ips = resumen.cuentas.find((c) => c.usuario === 'ips.nuevo');
+  assert.ok(ips, 'debe aparecer la cuenta IPS');
+  assert.equal(ips.nombre_ips !== undefined, true);
+  assert.equal(ips.hash, undefined);
+  assert.equal(ips.sal, undefined);
+  assert.ok(ips.borrador + ips.enviado + ips.revisado + ips.devuelto >= 1);
+  const denegado = llamar(entorno.ctx, { accion: 'resumenAdministracion', token: tokenNuevo });
+  assert.equal(denegado.codigo, 403);
+});

@@ -222,3 +222,17 @@ button.secundario {
   button { width: 100%; }
   .acciones button, .fila button { width: auto; }
 }
+
+.subtitulo {
+  font-size: 1.05rem;
+  margin: 1.25rem 0 0.5rem;
+}
+
+details {
+  margin: 0.4rem 0;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
