@@ -288,6 +288,61 @@ async function crearCuenta(evento) {
   }
 }
 
+// Exportación: un CSV (abre en Excel) con un registro por fila y una columna por pregunta.
+// Separador ";" y BOM UTF-8 para que Excel en español lea acentos y columnas correctamente.
+function celdaCsv(valor) {
+  if (valor === null || valor === undefined) return '';
+  let texto = String(valor);
+  // Evita que Excel interprete una celda como fórmula.
+  if (/^[=+\-@\t\r]/.test(texto)) texto = "'" + texto;
+  if (/[;"\n\r]/.test(texto)) texto = '"' + texto.replace(/"/g, '""') + '"';
+  return texto;
+}
+
+function construirCsv(registros, esquema) {
+  const cabecera = ['id', 'prestador', 'identificador', 'estado', 'avance', 'creado', 'actualizado',
+    ...esquema.campos.map((c) => `${c.id} ${c.etiqueta}`)];
+  const filas = registros.map((r) => [
+    r.id, r.prestador, r.identificador, etiquetaEstado(r.estado), Object.keys(r.respuestas).length, r.creado, r.actualizado,
+    ...esquema.campos.map((c) => r.respuestas[c.id]),
+  ]);
+  return '\uFEFF' + [cabecera, ...filas].map((fila) => fila.map(celdaCsv).join(';')).join('\r\n');
+}
+
+function descargarArchivo(contenido, nombre) {
+  const blob = new Blob([contenido], { type: 'text/csv;charset=utf-8' });
+  const enlace = document.createElement('a');
+  enlace.href = URL.createObjectURL(blob);
+  enlace.download = nombre;
+  document.body.append(enlace);
+  enlace.click();
+  enlace.remove();
+  URL.revokeObjectURL(enlace.href);
+}
+
+async function exportarExcel() {
+  $('admin-error').textContent = '';
+  $('admin-mensaje').textContent = 'Preparando el archivo…';
+  try {
+    const { registros } = await llamar('listarRegistros');
+    if (registros.length === 0) {
+      $('admin-mensaje').textContent = 'No hay registros para exportar.';
+      return;
+    }
+    const esquema = await cargarEsquema();
+    const completos = [];
+    for (const resumenRegistro of registros) {
+      completos.push(await llamar('obtenerRegistro', { id: resumenRegistro.id }));
+    }
+    const fecha = new Date().toISOString().slice(0, 10);
+    descargarArchivo(construirCsv(completos, esquema), `registros-rn-${fecha}.csv`);
+    $('admin-mensaje').textContent = `Archivo generado con ${completos.length} registros.`;
+  } catch (error) {
+    $('admin-mensaje').textContent = '';
+    if (error.message !== 'sesion-expirada') $('admin-error').textContent = error.message;
+  }
+}
+
 async function generarRespaldo() {
   $('admin-error').textContent = '';
   $('admin-mensaje').textContent = '';
@@ -588,6 +643,7 @@ async function iniciar() {
   $('boton-revisado').addEventListener('click', () => revisar('revisado'));
   $('boton-devolver').addEventListener('click', () => revisar('devuelto'));
   $('boton-respaldo').addEventListener('click', generarRespaldo);
+  $('boton-excel').addEventListener('click', exportarExcel);
   $('boton-volver').addEventListener('click', async () => {
     await guardarPendientes();
     mostrarLista();
