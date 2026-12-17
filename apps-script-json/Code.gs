@@ -481,11 +481,16 @@ function restablecerSuperadmin() {
   const usuarios = leerUsuarios();
   const cuenta = usuarios.find((u) => u.rol === 'superadministrador');
   if (!cuenta) throw new Error('No existe superadministrador.');
-  const clave = Utilities.getUuid().replace(/-/g, '').slice(0, 16);
+  // Si existe la propiedad CLAVE_SUPERADMIN (mínimo 12 caracteres), se usa esa clave.
+  // Si no, se genera una aleatoria y se muestra una sola vez en el registro de ejecución.
+  const propia = PropertiesService.getScriptProperties().getProperty('CLAVE_SUPERADMIN');
+  if (propia !== null && propia.length < 12) throw error(400, 'CLAVE_SUPERADMIN debe tener al menos 12 caracteres.');
+  const clave = propia || Utilities.getUuid().replace(/-/g, '').slice(0, 16);
   const sal = Utilities.getUuid().replace(/-/g, '');
   cuenta.sal = sal;
   cuenta.iteraciones = ITERACIONES;
   cuenta.hash = derivarClave(clave, sal, ITERACIONES);
   guardarUsuarios(usuarios);
-  Logger.log(`Nueva clave del superadministrador: ${clave}`);
+  if (propia) Logger.log('Clave del superadministrador restablecida con CLAVE_SUPERADMIN.');
+  else Logger.log(`Nueva clave del superadministrador: ${clave}`);
 }
