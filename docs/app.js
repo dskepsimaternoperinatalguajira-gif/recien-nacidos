@@ -176,6 +176,7 @@ async function mostrarListaAdmin() {
   $('admin-error').textContent = '';
   $('admin-mensaje').textContent = '';
   $('bloque-crear-cuenta').hidden = estado.prestador.rol !== 'superadministrador';
+  actualizarTipoCuenta();
   pintarPreguntas().catch((error) => {
     $('admin-error').textContent = error.message;
   });
@@ -256,21 +257,32 @@ async function pintarPreguntas() {
   }
 }
 
+// Las IPS necesitan nombre y código REPS; los funcionarios no.
+function actualizarTipoCuenta() {
+  const esIps = $('cuenta-rol').value === 'prestador';
+  $('etiqueta-ips').hidden = !esIps;
+  $('etiqueta-reps').hidden = !esIps;
+  $('cuenta-ips').required = esIps;
+  $('cuenta-reps').required = esIps;
+}
+
 async function crearCuenta(evento) {
   evento.preventDefault();
   $('cuenta-error').textContent = '';
   $('cuenta-mensaje').textContent = '';
   try {
+    const rol = $('cuenta-rol').value;
+    const esIps = rol === 'prestador';
     const { usuario } = await llamar('crearUsuario', {
       usuario: $('cuenta-usuario').value.trim(),
-      nombre_ips: $('cuenta-ips').value.trim(),
-      codigo_reps: $('cuenta-reps').value.trim(),
-      rol: 'prestador',
+      nombre_ips: esIps ? $('cuenta-ips').value.trim() : '',
+      codigo_reps: esIps ? $('cuenta-reps').value.trim() : '',
+      rol,
       clave: $('cuenta-clave').value,
     });
     $('formulario-cuenta').reset();
     await mostrarListaAdmin();
-    $('cuenta-mensaje').textContent = `Cuenta creada para ${usuario.nombre_ips} (usuario ${usuario.usuario}).`;
+    $('cuenta-mensaje').textContent = `Cuenta creada: ${usuario.usuario} (${esIps ? usuario.nombre_ips : 'funcionario'}).`;
   } catch (error) {
     if (error.message !== 'sesion-expirada') $('cuenta-error').textContent = error.message;
   }
@@ -567,6 +579,7 @@ async function iniciar() {
   $('formulario-login').addEventListener('submit', iniciarSesion);
   $('formulario-nuevo').addEventListener('submit', crearRegistro);
   $('formulario-cuenta').addEventListener('submit', crearCuenta);
+  $('cuenta-rol').addEventListener('change', actualizarTipoCuenta);
   $('boton-salir').addEventListener('click', cerrarSesion);
   $('boton-guardar').addEventListener('click', guardarPendientes);
   $('boton-prueba').addEventListener('click', llenarDatosDePrueba);

@@ -75,15 +75,21 @@
         <p id="cuentas-vacia" class="sutil" hidden>Aún no hay cuentas de IPS.</p>
       </div>
       <div class="tarjeta" id="bloque-crear-cuenta" hidden>
-        <h2 class="subtitulo">Crear cuenta de IPS</h2>
+        <h2 class="subtitulo">Crear cuenta</h2>
         <form id="formulario-cuenta" class="cuadricula" novalidate>
+          <label>Tipo de cuenta
+            <select id="cuenta-rol">
+              <option value="prestador">IPS (prestador)</option>
+              <option value="administrador">Funcionario del programa</option>
+            </select>
+          </label>
           <label>Usuario (4 a 40 caracteres: letras, números, punto o guion)
             <input id="cuenta-usuario" required minlength="4" maxlength="40" pattern="[A-Za-z0-9._\-]{4,40}" autocomplete="off">
           </label>
-          <label>Nombre de la IPS
+          <label id="etiqueta-ips">Nombre de la IPS
             <input id="cuenta-ips" required maxlength="200" autocomplete="off">
           </label>
-          <label>Código REPS (8 a 12 dígitos)
+          <label id="etiqueta-reps">Código REPS (8 a 12 dígitos)
             <input id="cuenta-reps" required inputmode="numeric" pattern="[0-9]{8,12}" autocomplete="off">
           </label>
           <label>Clave inicial (mínimo 8 caracteres)
