@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { hashToken, generarTokenSesion, verificarClave, hashClave, LimitadorIntentos } = require('./seguridad');
 const { validarRespuestas, esquemaParaCliente, avance } = require('./esquema');
+const { aplicarFormulas } = require('./formulas');
 const XLSX = require('xlsx');
 const { filaDesde, COLUMNAS_CONTROL } = require('./sheets');
 
@@ -258,11 +259,12 @@ function crearApp({
     if (registro.estado === 'enviado') throw new ErrorHttp(409, 'El registro ya fue enviado y no admite cambios.');
     const cuerpo = await leerCuerpo(req);
     const { limpias, errores } = validarRespuestas(esquema, cuerpo.respuestas);
-    const actualizadas = { ...registro.respuestas };
+    const combinadas = { ...registro.respuestas };
     for (const [id, valor] of Object.entries(limpias)) {
-      if (valor === null) delete actualizadas[id];
-      else actualizadas[id] = valor;
+      if (valor === null) delete combinadas[id];
+      else combinadas[id] = valor;
     }
+    const actualizadas = aplicarFormulas(combinadas);
     repositorio.guardarRespuestas(registroId, actualizadas);
     enviarJson(res, 200, { respuestas: actualizadas, errores, avance: avance(esquema, actualizadas) });
   }

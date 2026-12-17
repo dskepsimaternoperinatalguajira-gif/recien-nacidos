@@ -235,3 +235,45 @@ test('el funcionario genera un respaldo en la carpeta respaldos', () => {
   const carpeta = entorno.raiz.subcarpetas.get('respaldos');
   assert.ok(carpeta.getFiles().hasNext(), 'debe existir el archivo de respaldo');
 });
+
+test('formulas: el servidor calcula horas de vida, pre-post e IMC al guardar', () => {
+  const tokenSuper = ingresarComo('superadmin', claveSuperadmin, 'administrador');
+  llamar(entorno.ctx, {
+    accion: 'crearUsuario',
+    token: tokenSuper,
+    usuario: 'ips.formulas',
+    nombre_ips: 'IPS Fórmulas',
+    codigo_reps: '440010000088',
+    rol: 'prestador',
+    clave: 'clave-formulas-2026',
+  });
+  const token = ingresarComo('ips.formulas', 'clave-formulas-2026', 'prestador');
+  const creado = llamar(entorno.ctx, { accion: 'crearRegistro', token, identificador: 'RN-F1' });
+
+  const guardado = llamar(entorno.ctx, {
+    accion: 'guardarRespuestas',
+    token,
+    id: creado.id,
+    respuestas: {
+      p016: '2026-04-27', p068: '14:30', p081: '2026-04-28', p082: '08:00',
+      p125: '98', p126: '96,5', p193: '60', p194: '1.6',
+    },
+  });
+  assert.equal(guardado.respuestas.p083, 17.5);
+  assert.equal(guardado.respuestas.p127, 1.5);
+  assert.equal(guardado.respuestas.p195, 23.4);
+});
+
+test('auditoría: cada cambio registra usuario, campo, valor anterior y nuevo', () => {
+  const token = ingresarComo('ips.formulas', 'clave-formulas-2026', 'prestador');
+  const creado = llamar(entorno.ctx, { accion: 'crearRegistro', token, identificador: 'RN-F2' });
+  llamar(entorno.ctx, { accion: 'guardarRespuestas', token, id: creado.id, respuestas: { p001: 'Colombia' } });
+  const cambiado = llamar(entorno.ctx, { accion: 'guardarRespuestas', token, id: creado.id, respuestas: { p001: 'Venezuela' } });
+
+  const cambios = cambiado.auditoria.filter((c) => c.campo === 'p001');
+  assert.equal(cambios.length, 2);
+  assert.deepEqual(
+    { usuario: cambios[1].usuario, anterior: cambios[1].anterior, nuevo: cambios[1].nuevo },
+    { usuario: 'ips.formulas', anterior: 'Colombia', nuevo: 'Venezuela' },
+  );
+});

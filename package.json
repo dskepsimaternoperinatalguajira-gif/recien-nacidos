@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node src/servidor.js",
-    "test": "node --test tests/seguridad.test.js tests/esquema.test.js tests/api.test.js tests/sheets.test.js tests/apps-script-json.test.js",
+    "test": "node --test tests/seguridad.test.js tests/esquema.test.js tests/formulas.test.js tests/api.test.js tests/sheets.test.js tests/apps-script-json.test.js",
     "extraer-esquema": "node scripts/extraer_esquema.js",
     "crear-prestador": "node scripts/crear_prestador.js"
   },

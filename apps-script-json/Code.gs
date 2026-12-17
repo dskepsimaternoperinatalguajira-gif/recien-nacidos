@@ -310,13 +310,88 @@ function guardarRespuestas(token, id, respuestas) {
       throw error(400, `Valor no válido en ${campo}.`);
     }
   }
+  const ahora = new Date().toISOString();
+  const anteriores = { ...registro.respuestas };
   for (const [campo, valor] of entradas) {
     if (valor === null || valor === '') delete registro.respuestas[campo];
     else registro.respuestas[campo] = valor;
   }
-  registro.actualizado = new Date().toISOString();
+  registro.respuestas = aplicarFormulas(registro.respuestas);
+  registrarCambios(registro, anteriores, sesion.usuario, ahora);
+  registro.actualizado = ahora;
   guardarRegistro(registro);
   return registro;
+}
+
+// Campos calculados en el servidor a partir de otros campos. Misma lógica que src/formulas.js (Node).
+// Si faltan datos o no son coherentes, el campo calculado se elimina.
+const TALLA_MIN_M = 0.5;
+const TALLA_MAX_M = 2.5;
+const MS_POR_HORA = 60 * 60 * 1000;
+
+function redondear1(numero) {
+  return Math.round(numero * 10) / 10;
+}
+
+function numeroDe(valor) {
+  if (typeof valor === 'number') return isFinite(valor) ? valor : null;
+  if (typeof valor !== 'string' || valor.trim() === '') return null;
+  const numero = Number(valor.replace(',', '.'));
+  return isFinite(numero) ? numero : null;
+}
+
+function instanteDe(fecha, hora) {
+  if (typeof fecha !== 'string' || typeof hora !== 'string') return null;
+  const instante = Date.parse(`${fecha}T${hora}:00Z`);
+  return isNaN(instante) ? null : instante;
+}
+
+// p083 = toma talón (p081 + p082) − nacimiento (p016 + p068), en horas.
+function horasDeVidaToma(r) {
+  const nacimiento = instanteDe(r.p016, r.p068);
+  const toma = instanteDe(r.p081, r.p082);
+  if (nacimiento === null || toma === null) return null;
+  const horas = (toma - nacimiento) / MS_POR_HORA;
+  return horas >= 0 ? redondear1(horas) : null;
+}
+
+// p127 = SatO2 preductal (p125) − SatO2 postductal (p126).
+function diferenciaSpo2(r) {
+  const pre = numeroDe(r.p125);
+  const post = numeroDe(r.p126);
+  if (pre === null || post === null) return null;
+  return redondear1(pre - post);
+}
+
+// p195 = peso kg (p193) / talla m² (p194).
+function indiceMasaCorporal(r) {
+  const peso = numeroDe(r.p193);
+  const talla = numeroDe(r.p194);
+  if (peso === null || talla === null || talla < TALLA_MIN_M || talla > TALLA_MAX_M) return null;
+  return redondear1(peso / (talla * talla));
+}
+
+function aplicarFormulas(respuestas) {
+  const salida = { ...respuestas };
+  const calculos = { p083: horasDeVidaToma, p127: diferenciaSpo2, p195: indiceMasaCorporal };
+  for (const campo of Object.keys(calculos)) {
+    const valor = calculos[campo](salida);
+    if (valor === null) delete salida[campo];
+    else salida[campo] = valor;
+  }
+  return salida;
+}
+
+// Auditoría: cada cambio de respuesta queda registrado con usuario, fecha, valor anterior y nuevo.
+function registrarCambios(registro, anteriores, usuario, fecha) {
+  const campos = new Set([...Object.keys(anteriores), ...Object.keys(registro.respuestas)]);
+  const cambios = [];
+  for (const campo of campos) {
+    const antes = anteriores[campo] === undefined ? null : anteriores[campo];
+    const despues = registro.respuestas[campo] === undefined ? null : registro.respuestas[campo];
+    if (antes !== despues) cambios.push({ fecha, usuario, campo, anterior: antes, nuevo: despues });
+  }
+  if (cambios.length > 0) registro.auditoria = (registro.auditoria || []).concat(cambios);
 }
 
 // Transiciones del prestador: borrador → enviado, y devuelto → borrador (reabrir).
