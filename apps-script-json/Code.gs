@@ -14,7 +14,7 @@
 const NOMBRE_USUARIOS = 'usuarios.json';
 const CARPETA_REGISTROS = 'registros';
 const CARPETA_RESPALDOS = 'respaldos';
-const ITERACIONES = 10000;
+const ITERACIONES = 1000;
 const DURACION_SESION_MS = 8 * 60 * 60 * 1000;
 const ROLES = ['prestador', 'administrador', 'superadministrador'];
 const ESTADOS_REVISION = ['revisado', 'devuelto'];
@@ -30,14 +30,19 @@ function doGet() {
 
 function doPost(e) {
   const bloqueo = LockService.getScriptLock();
+  let conBloqueo = false;
   try {
     const datos = JSON.parse(e.postData.contents);
-    bloqueo.waitLock(15000);
+    // El ingreso no espera turno: solo escribe al migrar iteraciones, y esa escritura usa su propio bloqueo.
+    if (datos.accion !== 'ingresar') {
+      bloqueo.waitLock(15000);
+      conBloqueo = true;
+    }
     return respuesta(despachar(datos));
   } catch (error) {
     return respuesta({ error: error.message, codigo: error.codigo || 500 });
   } finally {
-    bloqueo.releaseLock();
+    if (conBloqueo) bloqueo.releaseLock();
   }
 }
 
@@ -192,7 +197,26 @@ function ingresar(datos) {
   if (datos.perfil !== 'administrador' && esFuncionario(cuenta)) {
     throw error(401, 'Esta cuenta no tiene acceso como Prestador.');
   }
+  if (cuenta.iteraciones !== ITERACIONES) migrarIteraciones(cuenta.usuario, clave);
   return { token: crearToken(cuenta.usuario), prestador: publico(cuenta) };
+}
+
+// Vuelve a guardar la clave de una cuenta con el número actual de iteraciones, tras un ingreso correcto.
+function migrarIteraciones(usuario, clave) {
+  const bloqueo = LockService.getScriptLock();
+  bloqueo.waitLock(15000);
+  try {
+    const usuarios = leerUsuarios();
+    const cuenta = usuarios.find((u) => u.usuario === usuario);
+    if (!cuenta || cuenta.iteraciones === ITERACIONES) return;
+    const sal = Utilities.getUuid().replace(/-/g, '');
+    cuenta.sal = sal;
+    cuenta.iteraciones = ITERACIONES;
+    cuenta.hash = derivarClave(clave, sal, ITERACIONES);
+    guardarUsuarios(usuarios);
+  } finally {
+    bloqueo.releaseLock();
+  }
 }
 
 function crearUsuario(token, datos) {

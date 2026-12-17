@@ -292,3 +292,21 @@ test('resumen: el personal ve cuentas IPS con sus registros por estado, sin clav
   const denegado = llamar(entorno.ctx, { accion: 'resumenAdministracion', token: tokenNuevo });
   assert.equal(denegado.codigo, 403);
 });
+
+test('ingreso: una cuenta con iteraciones antiguas se migra al número actual', () => {
+  const archivo = entorno.raiz.archivos.get('usuarios.json');
+  const datos = JSON.parse(archivo.texto);
+  const cuenta = datos.usuarios.find((u) => u.usuario === 'superadmin');
+  const sal = 'sal-antigua-de-prueba';
+  cuenta.sal = sal;
+  cuenta.iteraciones = 10000;
+  cuenta.hash = entorno.ctx.derivarClave(claveSuperadmin, sal, 10000);
+  archivo.setContent(JSON.stringify(datos));
+
+  ingresarComo('superadmin', claveSuperadmin, 'administrador');
+
+  const migrado = JSON.parse(archivo.texto).usuarios.find((u) => u.usuario === 'superadmin');
+  assert.equal(migrado.iteraciones, 1000);
+  assert.notEqual(migrado.sal, sal);
+  ingresarComo('superadmin', claveSuperadmin, 'administrador');
+});
