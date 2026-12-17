@@ -288,29 +288,19 @@ async function crearCuenta(evento) {
   }
 }
 
-// Exportación: un CSV (abre en Excel) con un registro por fila y una columna por pregunta.
-// Separador ";" y BOM UTF-8 para que Excel en español lea acentos y columnas correctamente.
-function celdaCsv(valor) {
-  if (valor === null || valor === undefined) return '';
-  let texto = String(valor);
-  // Evita que Excel interprete una celda como fórmula.
-  if (/^[=+\-@\t\r]/.test(texto)) texto = "'" + texto;
-  if (/[;"\n\r]/.test(texto)) texto = '"' + texto.replace(/"/g, '""') + '"';
-  return texto;
-}
-
-function construirCsv(registros, esquema) {
+// Exportación a Excel: un registro por fila y una columna por pregunta.
+function construirMatrizExcel(registros, esquema) {
   const cabecera = ['id', 'prestador', 'identificador', 'estado', 'avance', 'creado', 'actualizado',
     ...esquema.campos.map((c) => `${c.id} ${c.etiqueta}`)];
   const filas = registros.map((r) => [
     r.id, r.prestador, r.identificador, etiquetaEstado(r.estado), Object.keys(r.respuestas).length, r.creado, r.actualizado,
     ...esquema.campos.map((c) => r.respuestas[c.id]),
   ]);
-  return '\uFEFF' + [cabecera, ...filas].map((fila) => fila.map(celdaCsv).join(';')).join('\r\n');
+  return [cabecera, ...filas];
 }
 
-function descargarArchivo(contenido, nombre) {
-  const blob = new Blob([contenido], { type: 'text/csv;charset=utf-8' });
+function descargarArchivo(contenido, nombre, tipo) {
+  const blob = new Blob([contenido], { type: tipo });
   const enlace = document.createElement('a');
   enlace.href = URL.createObjectURL(blob);
   enlace.download = nombre;
@@ -335,8 +325,9 @@ async function exportarExcel() {
       completos.push(await llamar('obtenerRegistro', { id: resumenRegistro.id }));
     }
     const fecha = new Date().toISOString().slice(0, 10);
-    descargarArchivo(construirCsv(completos, esquema), `registros-rn-${fecha}.csv`);
-    $('admin-mensaje').textContent = `Archivo generado con ${completos.length} registros.`;
+    const tipoXlsx = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    descargarArchivo(construirXlsx(construirMatrizExcel(completos, esquema)), `registros-rn-${fecha}.xlsx`, tipoXlsx);
+    $('admin-mensaje').textContent = `Archivo de Excel generado con ${completos.length} registros.`;
   } catch (error) {
     $('admin-mensaje').textContent = '';
     if (error.message !== 'sesion-expirada') $('admin-error').textContent = error.message;
